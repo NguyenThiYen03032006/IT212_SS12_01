@@ -1,0 +1,251 @@
+# Business Analysis Document
+**Dự án: Số hóa Quy trình Mở Tài khoản eKYC Tự động (Straight-Through Processing)**  
+**Đơn vị yêu cầu: Ngân hàng số ABC Bank**  
+**Tác giả: Senior Business Analyst**  
+**Ngày lập: 02/07/2026**  
+**Phiên bản: 1.0 (Bản hoàn chỉnh)**
+
+---
+
+## 1. Project Overview
+
+### 1.1. Bối cảnh dự án
+Trong kỷ nguyên ngân hàng số, việc thu hút khách hàng mới trực tuyến một cách nhanh chóng và an toàn là yếu tố sống còn để tăng trưởng thị phần. Ngân hàng số ABC Bank quyết định số hóa hoàn toàn quy trình mở tài khoản thanh toán thông qua giải pháp Định danh khách hàng điện tử (eKYC). 
+
+Quy trình trải nghiệm người dùng (Customer Journey) được tinh gọn tối đa thành 7 bước chính:
+1. Tải ứng dụng di động ABC Bank.
+2. Đăng ký thông tin cơ bản (Số điện thoại, nhận OTP).
+3. Chụp ảnh mặt trước CCCD.
+4. Chụp ảnh mặt sau CCCD.
+5. Thực hiện quét khuôn mặt sinh trắc học (Liveness Check).
+6. Hệ thống đối chiếu dữ liệu tự động.
+7. Nếu hợp lệ, Core Banking tự động cấp số tài khoản thanh toán trực tuyến.
+
+### 1.2. Mục tiêu chiến lược (Strategic Goals)
+* **Zero Manual Operation**: Tự động hóa hoàn toàn luồng đăng ký thời gian thực (Real-time STP). Toàn bộ quá trình phê duyệt và cấp số tài khoản diễn ra tự động thông qua các thuật toán AI và API kết nối, không có sự can thiệp của kiểm soát viên ở khâu phê duyệt tức thời.
+* **Tối thiểu hóa sự can thiệp của giao dịch viên**: Giảm tối đa sự xuất hiện của yếu tố con người trong quy trình vận hành trực tiếp, chuyển dịch nhân sự sang các vai trò hậu kiểm và quản trị rủi ro cấp cao hơn.
+* **Đảm bảo an toàn và tuân thủ quy định**: Tuân thủ tuyệt đối các quy định của Ngân hàng Nhà nước Việt Nam (**Thông tư 16/2020/TT-NHNN** giới hạn giao dịch eKYC dưới 100 triệu VND/tháng) và **Nghị định 13/2023/NĐ-CP** về Bảo vệ dữ liệu cá nhân (PDPD).
+
+---
+
+## 2. Actors
+
+Dưới đây là danh sách các Actors (bao gồm con người và các hệ thống liên quan) trực tiếp tương tác với hệ thống eKYC của ABC Bank:
+
+| Tên Actor | Vai trò | Mô tả trách nhiệm | Mức độ tương tác |
+|:---|:---|:---|:---:|
+| **Khách hàng cá nhân (Retail Customer)** | Người dùng cuối (Primary Actor) | - Tải ứng dụng Mobile Banking của ABC Bank.<br>- Khai báo các thông tin cơ bản đăng ký dịch vụ.<br>- Thực hiện chụp ảnh 2 mặt CCCD và quay khuôn mặt xác thực.<br>- Xác nhận thông tin và ký hợp đồng điện tử. | **Rất cao**<br>(Tương tác trực tiếp trên giao diện ứng dụng di động) |
+| **Hệ thống eKYC Engine (OCR/Liveness)** | Hệ thống dịch vụ (System Actor) | - Nhận ảnh chụp CCCD từ ứng dụng để phân tích, bóc tách ký tự (OCR).<br>- Phân tích video/ảnh khuôn mặt để xác định thực thể sống (Liveness Check).<br>- So sánh khuôn mặt selfie với ảnh trên CCCD và trả về độ tương đồng (Face Match score). | **Rất cao**<br>(Tương tác ngầm thông qua API thời gian thực tại mỗi bước chụp) |
+| **Hệ thống Core Banking (CBS)** | Hệ thống nghiệp vụ lõi (System Actor) | - Tiếp nhận yêu cầu khởi tạo mã khách hàng (CIF) tự động.<br>- Cấp số tài khoản thanh toán tự động sau khi nhận tín hiệu duyệt eKYC thành công.<br>- Thiết lập hạn mức giao dịch (dưới 100M VND/tháng) và kích hoạt trạng thái tài khoản. | **Cao**<br>(Xử lý tự động ở bước cuối cùng của luồng phê duyệt) |
+| **Hệ thống Đánh giá Rủi ro & AML (AML/Fraud Engine)** | Hệ thống bảo mật (System Actor) | - Tự động đối chiếu thông tin khách hàng với danh sách đen (Blacklist), danh sách PEP.<br>- Kiểm tra thông tin thiết bị (Device Fingerprint) để phát hiện hành vi đăng ký tài khoản hàng loạt/gian lận thiết bị. | **Cao**<br>(Xử lý tự động song song trong quá trình khách hàng đăng ký) |
+| **Cơ sở dữ liệu Quốc gia/Bộ Công An (C06/VNeID API)** | Nguồn xác thực bên ngoài (External System Actor) | - Nhận thông tin bóc tách từ CCCD gắn chip (hoặc yêu cầu quét NFC) để xác thực tính hợp pháp của thẻ.<br>- Trả về kết quả xác thực chữ ký số trên chip thẻ để đảm bảo thông tin không bị giả mạo. | **Trung bình - Cao**<br>(Tích hợp API kết nối bảo mật để đối chiếu dữ liệu gốc) |
+| **Hệ thống Quản lý Thông báo (SMS/Email Gateway)** | Hệ thống hỗ trợ (System Actor) | - Gửi mã OTP xác thực số điện thoại ở bước đăng ký cơ bản.<br>- Gửi thông báo SMS/Email kích hoạt tài khoản thành công kèm thông tin số tài khoản cho khách hàng. | **Trung bình**<br>(Tương tác tự động theo sự kiện - Event-driven) |
+| **Nhân viên Hậu kiểm / Tuân thủ (Compliance/Post-Audit Officer)** | Nhân sự giám sát (Human Back-office Actor) | - Không can thiệp vào quy trình mở tài khoản thời gian thực (Real-time).<br>- Chịu trách nhiệm hậu kiểm (Post-audit) định kỳ các tài khoản mở qua eKYC theo quy định của Ngân hàng Nhà nước.<br>- Tiếp nhận và xử lý các cảnh báo gian lận hệ thống gửi về sau khi mở tài khoản.<br>- Xử lý khiếu nại của khách hàng khi bị hệ thống tự động từ chối (Auto-Reject). | **Thấp**<br>(Tương tác qua trang quản trị Back-office sau khi giao dịch đã hoàn thành hoặc có sự cố) |
+
+---
+
+## 3. Business Flow
+
+Mô tả luồng nghiệp vụ mở tài khoản eKYC tự động hoàn toàn (Straight-Through Processing - STP) tại ABC Bank:
+
+| STT | Tên bước | Actor thực hiện | Dữ liệu đầu vào (Input) | Dữ liệu đầu ra (Output) | Điều kiện chuyển bước (Transition Conditions) |
+|:---:|:---|:---|:---|:---|:---|
+| **1** | **Khởi chạy và Đăng ký cơ bản** | - Khách hàng cá nhân<br>- Hệ thống Thông báo (SMS Gateway) | - Số điện thoại khách hàng.<br>- Thiết bị di động của khách hàng. | - Mã OTP gửi qua SMS.<br>- Trạng thái xác thực số điện thoại.<br>- Phiên giao dịch (Session ID). | - Khách hàng nhập đúng mã OTP gửi tới số điện thoại trong vòng 120 giây.<br>- Số điện thoại chưa từng đăng ký tài khoản tại ABC Bank. |
+| **2** | **Đồng ý Điều khoản Bảo mật (Consent)** | - Khách hàng cá nhân | - Nội dung điều khoản sử dụng ứng dụng.<br>- Cam kết đồng ý chia sẻ và xử lý dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP. | - Trạng thái chấp thuận (Consent Approved) của khách hàng được ghi nhận vào hệ thống. | - Khách hàng tích chọn "Đồng ý" (Explicit Consent) với điều khoản bảo mật thông tin cá nhân. |
+| **3** | **Quét ảnh mặt trước CCCD & OCR** | - Khách hàng cá nhân<br>- Hệ thống eKYC Engine (OCR) | - Ảnh chụp trực tiếp mặt trước CCCD bằng camera điện thoại. | - Dữ liệu hình ảnh mặt trước.<br>- Thông tin bóc tách (Số định danh, Họ tên, Ngày sinh, v.v.).<br>- Điểm đánh giá chất lượng ảnh. | - Ảnh không bị mất góc, không lóa sáng, không bị nhòe.<br>- Thuật toán phát hiện đây là giấy tờ gốc (không phải photocopy hay chụp qua màn hình). |
+| **4** | **Quét ảnh mặt sau CCCD & OCR** | - Khách hàng cá nhân<br>- Hệ thống eKYC Engine (OCR) | - Ảnh chụp trực tiếp mặt sau CCCD bằng camera điện thoại. | - Dữ liệu hình ảnh mặt sau.<br>- Thông tin bóc tách (Ngày cấp, Nơi cấp, Đặc điểm nhận dạng). | - Ảnh mặt sau đạt chuẩn chất lượng.<br>- Thời hạn sử dụng của CCCD (Expiry Date) còn hiệu lực (lớn hơn ngày hiện tại).<br>- Số định danh mặt trước và mặt sau trùng khớp hoàn toàn. |
+| **5** | **Xác thực khuôn mặt (Liveness Check)** | - Khách hàng cá nhân<br>- Hệ thống eKYC Engine (Face Engine) | - Video/Ảnh quét khuôn mặt cử động thời gian thực (Active/Passive Liveness).<br>- Ảnh chân dung bóc tách từ thẻ CCCD ở Bước 3. | - Trạng thái xác thực thực thể sống (Liveness Passed).<br>- Điểm số đối khớp sinh trắc học khuôn mặt (Face Match Score %). | - Trạng thái Liveness đạt "Passed" (không phát hiện dấu hiệu giả mạo sinh học).<br>- Điểm Face Match Score đạt từ **ngưỡng cấu hình tối thiểu trở lên** (Ví dụ: >= 80%). |
+| **6** | **Đối chiếu & Sàng lọc Rủi ro tự động** | - Hệ thống Đánh giá Rủi ro & AML<br>- CSDL Quốc gia (C06/VNeID API) | - Họ tên, Số định danh của khách hàng.<br>- Thông tin thiết bị (Device Fingerprint). | - Trạng thái kiểm tra Blacklist/PEP.<br>- Kết quả đối chiếu với CSDL Dân cư Quốc gia.<br>- Điểm đánh giá rủi ro gian lận (Fraud Score). | - Khách hàng không nằm trong danh sách cấm vận, Blacklist hoặc PEP.<br>- Thông tin cá nhân khớp 100% với CSDL Quốc gia.<br>- Không phát hiện dấu hiệu gian lận thiết bị (thiết bị chưa bị gắn cờ gian lận trước đó). |
+| **7** | **Cấp số tài khoản & Kích hoạt (STP)** | - Hệ thống Core Banking (CBS)<br>- Hệ thống Thông báo (SMS/Email Gateway) | - Hồ sơ thông tin khách hàng eKYC hợp lệ đã lưu tại các bước trên. | - Mã số CIF khách hàng.<br>- Số tài khoản thanh toán mới.<br>- SMS/Email chào mừng khách hàng kèm thông tin tài khoản. | - Core Banking xử lý mở CIF và cấp tài khoản thành công.<br>- Trạng thái tài khoản được cấu hình tự động (giới hạn giao dịch 100 triệu VND/tháng theo Thông tư 16). |
+
+---
+
+## 4. Functional Requirements
+
+Bảng danh mục các yêu cầu chức năng (FR) được bóc tách chi tiết:
+
+| ID | Nhóm chức năng | Tên Chức năng | Mô tả chi tiết yêu cầu | Actor liên quan | Độ ưu tiên |
+|:---:|:---|:---|:---|:---|:---:|
+| **FR-001** | Xác thực ban đầu | Gửi và Xác thực OTP | Hệ thống gửi mã OTP qua SMS tới số điện thoại đăng ký và cho phép khách hàng nhập để xác thực tính sở hữu số điện thoại. | - Khách hàng cá nhân<br>- Hệ thống Thông báo (SMS Gateway) | **High** |
+| **FR-002** | Xác thực ban đầu | Kiểm tra trùng lặp Số điện thoại | Tự động kiểm tra số điện thoại đăng ký đã tồn tại trên hệ thống ABC Bank hay chưa để ngăn chặn việc đăng ký trùng lặp tài khoản. | - Hệ thống Core Banking (CBS) | **High** |
+| **FR-003** | Tuân thủ pháp lý | Quản lý Chấp thuận Bảo mật (Consent) | Hiển thị màn hình thỏa thuận bảo mật thông tin cá nhân (PDPD) và ghi nhận hành vi bấm "Đồng ý" của khách hàng trước khi chụp ảnh/quét mặt. | - Khách hàng cá nhân | **High** |
+| **FR-004** | Nhận diện tài liệu | Hướng dẫn & Chụp ảnh CCCD | Cung cấp khung camera định vị và chỉ dẫn bằng âm thanh/hình ảnh để khách hàng chụp ảnh mặt trước và mặt sau CCCD đảm bảo không mờ, lóa, mất góc. | - Khách hàng cá nhân<br>- Hệ thống eKYC Engine | **High** |
+| **FR-005** | Nhận diện tài liệu | OCR bóc tách thông tin | Tự động bóc tách các trường dữ liệu trên CCCD (Họ tên, Số CCCD, Ngày sinh, Ngày cấp, Nơi cấp, Quê quán, Hạn sử dụng, v.v.). | - Hệ thống eKYC Engine | **High** |
+| **FR-006** | Nhận diện tài liệu | Phát hiện tài liệu giả mạo (Anti-spoofing) | Phát hiện giấy tờ tùy thân là photocopy, ảnh chụp từ màn hình thiết bị khác, hoặc tài liệu có dấu hiệu bị cắt ghép, thay thế ảnh chân dung. | - Hệ thống eKYC Engine | **High** |
+| **FR-007** | Nhận diện tài liệu | Kiểm tra Hạn sử dụng tài liệu | Tự động so sánh trường Ngày hết hạn (Expiry Date) của CCCD với Ngày hiện tại để chặn tài liệu hết hạn. | - Hệ thống eKYC Engine | **High** |
+| **FR-008** | Xác thực khuôn mặt | Xác thực Thực thể sống (Liveness Check) | Yêu cầu khách hàng quay đầu/chớp mắt hoặc giữ nguyên để camera quét và xác định khuôn mặt là người thật đang trực tuyến (chặn ảnh in, video replay, deepfake). | - Khách hàng cá nhân<br>- Hệ thống eKYC Engine | **High** |
+| **FR-009** | Xác thực khuôn mặt | Đối khớp Sinh trắc học (Face Match) | Thực hiện so khớp đặc điểm sinh trắc học giữa khuôn mặt vừa quét Liveness và ảnh chân dung trên CCCD để đưa ra điểm số tương đồng (%). | - Hệ thống eKYC Engine | **High** |
+| **FR-010** | Kiểm soát rủi ro | Tra cứu Danh sách cấm (AML/PEP/Blacklist) | Tự động đối chiếu Họ tên và Số định danh của khách hàng với danh sách đen nội bộ, danh sách PEP, danh sách cấm vận của Ngân hàng Nhà nước. | - Hệ thống Đánh giá Rủi ro & AML | **High** |
+| **FR-011** | Kiểm soát rủi ro | Nhận diện thiết bị (Device Fingerprinting) | Ghi nhận thông tin thiết bị (UUID, hệ điều hành, địa chỉ IP) để phát hiện và ngăn chặn hành vi một thiết bị mở hàng loạt tài khoản ảo trong thời gian ngắn. | - Hệ thống Đánh giá Rủi ro & AML | **High** |
+| **FR-012** | Xác thực ngoài | Đối chiếu CSDL Dân cư Quốc gia | Kết nối API gửi thông tin CCCD và ảnh chân dung sang CSDL Dân cư của Bộ Công an để đối soát chữ ký số/thông tin định danh gốc. | - CSDL Quốc gia (C06/VNeID API) | **High** |
+| **FR-013** | Khởi tạo tài khoản | Tự động tạo mã CIF | Khởi tạo thông tin hồ sơ khách hàng mới (CIF) trên hệ thống Core Banking từ dữ liệu eKYC hợp lệ mà không cần kiểm soát viên duyệt. | - Hệ thống Core Banking (CBS) | **High** |
+| **FR-014** | Khởi tạo tài khoản | Cấp số tài khoản & Hạn mức | Tự động cấp số tài khoản thanh toán mới và gán hạn mức giao dịch eKYC mặc định (không quá 100 triệu VND/tháng). | - Hệ thống Core Banking (CBS) | **High** |
+| **FR-015** | Khởi tạo tài khoản | Gửi thông tin kích hoạt | Gửi tin nhắn SMS hoặc Email chúc mừng, thông báo số tài khoản và hướng dẫn khách hàng đăng nhập ứng dụng lần đầu. | - Hệ thống Thông báo (SMS/Email) | **Medium** |
+| **FR-016** | Xử lý ngoại lệ | Quản lý lượt thử lại (Retry Management) | Cho phép khách hàng thực hiện lại bước chụp CCCD hoặc quét khuôn mặt tối đa 3 lần nếu hệ thống báo lỗi chất lượng ảnh trước khi khóa phiên. | - Hệ thống eKYC Engine | **Medium** |
+| **FR-017** | Xử lý ngoại lệ | Hướng dẫn chuyển hướng khi eKYC lỗi | Hiển thị thông báo hướng dẫn khách hàng đến chi nhánh gần nhất để mở tài khoản trực tiếp khi quy trình tự động hóa eKYC bị từ chối/lỗi quá 3 lần. | - Khách hàng cá nhân | **High** |
+| **FR-018** | Tuân thủ pháp lý | Lưu vết kiểm toán nghiệp vụ (Audit Trail) | Lưu trữ đầy đủ lịch sử của phiên eKYC (bao gồm ảnh chụp CCCD, ảnh selfie khuôn mặt, điểm Face Match score, log check Blacklist/AML) phục vụ hậu kiểm. | - Nhân viên Hậu kiểm / Tuân thủ | **High** |
+
+---
+
+## 5. Non-Functional Requirements
+
+Các yêu cầu phi chức năng (NFR) được chia nhỏ theo 10 phân nhóm kỹ thuật chuyên sâu:
+
+### 5.1. Bảo mật (Security)
+* **NFR-SEC-001**: Giao thức HTTPS sử dụng chuẩn bảo mật TLS 1.3 trở lên cho toàn bộ dữ liệu truyền tải.
+* **NFR-SEC-002**: Mã hóa toàn bộ dữ liệu cá nhân (PII) và ảnh sinh trắc học bằng chuẩn AES-256 ở mức cơ sở dữ liệu.
+* **NFR-SEC-003**: Không lưu lại bất kỳ dữ liệu hình ảnh, video eKYC hoặc thông tin cá nhân nào trên bộ nhớ đệm (cache/local storage) của thiết bị khách hàng sau khi hoàn tất phiên.
+* **NFR-SEC-004**: Sử dụng cơ chế mTLS (Mutual TLS) kết hợp API Key/OAuth 2.0 cho mọi cổng kết nối ngoại vi (Bộ Công An, eKYC Vendor).
+
+### 5.2. Hiệu năng (Performance)
+* **NFR-PERF-001**: Thời gian phản hồi xử lý OCR tối đa **<= 2.0 giây** cho 1 mặt tài liệu.
+* **NFR-PERF-002**: Thời gian phản hồi Liveness & Face Match tối đa **<= 3.0 giây** cho luồng quét khuôn mặt.
+* **NFR-PERF-003**: Hệ thống hỗ trợ tối thiểu **500 TPS** ở điều kiện bình thường và chịu tải tối đa **1,000 TPS** vào giờ cao điểm.
+
+### 5.3. Sẵn sàng (Availability)
+* **NFR-AV-001**: Tỷ lệ sẵn sàng của hệ thống (Uptime SLA) đạt **99.99% (24/7/365)**.
+* **NFR-AV-002**: RTO (Thời gian phục hồi hệ thống khi có thảm họa) **<= 2 giờ** và RPO (Mất mát dữ liệu tối đa) **<= 5 phút**.
+
+### 5.4. Độ tin cậy (Reliability)
+* **NFR-REL-001**: Tỷ lệ hoàn thành mở tài khoản tự động thành công đạt **>= 95%** đối với các hồ sơ hợp lệ (thông tin chính xác, ảnh rõ nét).
+* **NFR-REL-002**: Cơ chế tự động thử lại (Retry) tối đa 3 lần với khoảng cách 500ms khi kết nối tới hệ thống ngoài (CSDL Bộ Công An) bị chập chờn tạm thời.
+
+### 5.5. Khả năng mở rộng (Scalability)
+* **NFR-SCA-001**: Hỗ trợ tự động mở rộng theo chiều ngang (Horizontal Auto-scaling) khi máy chủ vượt ngưỡng 75% hiệu năng (CPU/RAM).
+* **NFR-SCA-002**: Hệ thống lưu trữ hình ảnh (S3 Bucket) có năng lực mở rộng tự động để lưu trữ tối thiểu 10 triệu hồ sơ eKYC trong vòng 5 năm.
+
+### 5.6. Tuân thủ (Compliance)
+* **NFR-COMP-001**: Mặc định giới hạn hạn mức giao dịch không quá **100 triệu VND/tháng/khách hàng** đối với tài khoản mở bằng eKYC (theo Thông tư 16/2020/TT-NHNN).
+* **NFR-COMP-002**: Thiết lập quy trình cho phép khách hàng thu hồi quyền đồng ý dữ liệu (Revoke Consent) và xóa thông tin khi chấm dứt sử dụng dịch vụ theo Nghị định 13/2023/NĐ-CP.
+
+### 5.7. Hậu kiểm (Audit)
+* **NFR-AUD-001**: Lưu trữ toàn bộ dữ liệu eKYC gốc tối thiểu **5 năm** kể từ ngày khách hàng đóng tài khoản (tuân thủ Luật Phòng chống rửa tiền).
+* **NFR-AUD-002**: Nhật ký kiểm toán phải được lưu trữ trên hệ thống WORM (Write Once Read Many) hoặc ký số Hash định kỳ để đảm bảo tính toàn vẹn, chống can thiệp.
+
+### 5.8. Ghi nhật ký (Logging)
+* **NFR-LOG-001**: Ghi log hệ thống dưới định dạng JSON chuẩn hóa, chứa đầy đủ các trường thông tin: SessionID, ID Khách hàng, IP, Mã lỗi, Tên API, Thời gian phản hồi.
+* **NFR-LOG-002**: Che giấu thông tin nhạy cảm (như che 4 số giữa của CCCD, che 3 số cuối của điện thoại) trong log kỹ thuật để bảo vệ thông tin khách hàng.
+
+### 5.9. Khả năng bảo trì (Maintainability)
+* **NFR-MNT-001**: Tách biệt hoàn toàn tầng eKYC Engine (OCR/Liveness) với tầng Core Banking qua kiến trúc Microservices để dễ dàng thay đổi nhà cung cấp giải pháp khi cần.
+* **NFR-MNT-002**: Các tham số như Ngưỡng khớp khuôn mặt, Số lần thử lại tối đa phải cấu hình được trên giao diện Admin và có hiệu lực ngay lập tức (Runtime Config).
+
+### 5.10. Khả năng sử dụng (Usability)
+* **NFR-USA-001**: Giao diện ứng dụng tuân thủ chuẩn WCAG 2.1 Level AA (tương thích màu sắc, kích thước chữ cho người lớn tuổi) và hỗ trợ hướng dẫn bằng giọng nói tiếng Việt.
+* **NFR-USA-002**: Tỷ lệ điền thông tin tự động từ OCR thành công đạt **>= 98%**, giảm thiểu tối đa việc gõ lại thủ công của khách hàng.
+
+---
+
+## 6. Assumptions
+
+Các giả định chiến lược phục vụ xây dựng và vận hành dự án:
+
+| Mã số | Tên giả định | Nội dung mô tả chi tiết | Tác động nếu giả định sai |
+|:---:|:---|:---|:---|
+| **ASM-001** | **Sự sẵn sàng của CSDL Quốc gia** | Giả định rằng API kết nối với Cơ sở dữ liệu Quốc gia về Dân cư (C06 - Bộ Công An) luôn sẵn sàng, hoạt động ổn định và phản hồi thông tin đối soát trong vòng dưới 2 giây. | Hệ thống eKYC của ABC Bank không thể tự động đối soát thông tin gốc, buộc phải hạ cấp quy trình bảo mật hoặc dừng phê duyệt tự động (Zero Manual thất bại). |
+| **ASM-002** | **Tính hợp pháp của Chữ ký điện tử** | Giả định rằng chữ ký điện tử xác thực qua mã OTP/SMS OTP là hoàn toàn hợp pháp và đủ điều kiện để ký Hợp đồng mở tài khoản thanh toán mà không cần chữ ký tay vật lý. | Dự án không thể số hóa 100%, khách hàng vẫn phải ra quầy ký hồ sơ giấy hoàn tất thủ tục. |
+| **ASM-003** | **Khả năng thiết bị của Khách hàng** | Giả định phần lớn khách hàng mục tiêu của ABC Bank sở hữu smartphone có camera tối thiểu 5.0 Megapixel và kết nối Internet ổn định (Wifi/4G) để thực hiện quét mặt/chụp ảnh rõ nét. | Tỷ lệ lỗi hình ảnh đầu vào tăng cao, dẫn đến số lượng hồ sơ bị hệ thống tự động từ chối (Auto-Reject) tăng đột biến. |
+| **ASM-004** | **Năng lực của giải pháp eKYC Vendor** | Giả định công nghệ OCR và Liveness Detection từ đối tác cung cấp (Vendor) đã đạt chứng nhận quốc tế (như ISO/IEC 30107-3 về Liveness) và hoạt động tốt trên các loại giấy tờ tùy thân của Việt Nam. | Hệ thống phát sinh nhiều lỗi nhận diện sai thông tin, hoặc bỏ lọt các trường hợp dùng ảnh giả mạo/Deepfake vượt qua hệ thống. |
+| **ASM-005** | **Độ phủ của công nghệ NFC trên điện thoại** | Giả định rằng tỷ lệ khách hàng sở hữu điện thoại có hỗ trợ tính năng NFC đạt trên 70% đối với tập khách hàng mục tiêu của ngân hàng số. | Tỷ lệ khách hàng phải chuyển sang luồng dự phòng (quét mã QR thông thường) cao hơn kỳ vọng, ảnh hưởng đến kế hoạch kiểm soát rủi ro bằng chip CCCD. |
+
+---
+
+## 7. Business Rules
+
+Các quy tắc nghiệp vụ điều phối dòng hoạt động của hệ thống eKYC tại ABC Bank:
+
+| Mã số | Tên luật nghiệp vụ | Nội dung quy tắc/Chính sách bắt buộc | Phân loại luật |
+|:---:|:---|:---|:---|
+| **BRL-001** | **Độ tuổi hợp lệ** | Khách hàng mở tài khoản eKYC phải là công dân Việt Nam, từ **đủ 18 tuổi trở lên** và có năng lực hành vi dân sự đầy đủ theo quy định của Pháp luật. | Điều kiện tiên quyết (Prerequisite) |
+| **BRL-002** | **Loại giấy tờ chấp nhận** | Chỉ chấp nhận CCCD mã vạch hoặc CCCD gắn chip còn hiệu lực. **Không chấp nhận** Chứng minh nhân dân (CMND) 9 số/12 số cũ dạng giấy ép và Hộ chiếu Việt Nam (đối với luồng eKYC tự động). | Định nghĩa nghiệp vụ (Definition) |
+| **BRL-003** | **Giới hạn số lượng tài khoản** | Mỗi khách hàng (xác định duy nhất bằng Số định danh cá nhân/CCCD) chỉ được phép sở hữu **tối đa 01 tài khoản thanh toán active** được mở thông qua phương thức eKYC tại ABC Bank. | Ràng buộc nghiệp vụ (Constraint) |
+| **BRL-004** | **Hạn mức giao dịch eKYC** | Tài khoản thanh toán mở qua eKYC bị giới hạn hạn mức giao dịch **không quá 100.000.000 VND/tháng/khách hàng**. Hạn mức này chỉ được nâng lên khi khách hàng xác thực trực tiếp tại quầy hoặc qua Video KYC. | Quy định pháp lý (Regulatory Compliance) |
+| **BRL-005** | **Ngưỡng điểm sinh trắc học** | Tỷ lệ trùng khớp khuôn mặt (Face Match Score) giữa ảnh selfie và ảnh trên CCCD phải đạt **tối thiểu 80%** (tham số cấu hình) mới được phê duyệt tự động. | Tiêu chí phê duyệt (Decision Rule) |
+| **BRL-006** | **Chặn danh sách đen (Blacklist/PEP)** | Hệ thống lập tức từ chối mở tài khoản và khóa phiên đăng ký nếu thông tin khách hàng trùng khớp (Họ tên + Số CCCD) với danh sách đen (Blacklist) hoặc danh sách PEP nhóm 1 của Ngân hàng. | Quy tắc an ninh (Security Rule) |
+| **BRL-007** | **Giới hạn số lần thử lại (Retry Limit)** | Khách hàng được phép thực hiện eKYC (chụp ảnh/quét mặt) lỗi tối đa **03 lần trong vòng 24 giờ**. Nếu vượt quá, thông tin đăng ký sẽ bị khóa và yêu cầu ra quầy vật lý. | Kiểm soát gian lận (Fraud Control) |
+
+---
+
+## 8. User Stories
+
+Danh sách các User Stories phát triển hệ thống eKYC theo chuẩn Agile:
+
+| Story ID | User Story (Agile Format) | Priority | Tiêu chí nghiệm thu (Acceptance Criteria - AC) |
+|:---:|:---|:---:|:---|
+| **US-001** | **As a** khách hàng mới của ABC Bank,<br>**I want to** đăng ký số điện thoại và xác thực bằng mã SMS OTP,<br>**So that** tôi có thể thiết lập một phiên giao dịch mở tài khoản an toàn. | **High** | - **AC 1**: Hệ thống hiển thị giao diện nhập Số điện thoại.<br>- **AC 2**: Hệ thống kiểm tra trùng lặp trên Core Banking. Nếu số điện thoại đã tồn tại, hiển thị thông báo lỗi và không cho đăng ký tiếp.<br>- **AC 3**: Nếu số điện thoại hợp lệ, hệ thống gửi mã OTP 6 chữ số qua SMS trong vòng 5 giây.<br>- **AC 4**: Khách hàng nhập đúng OTP sẽ được chuyển sang bước tiếp theo. Nhập sai 3 lần hoặc quá 120 giây sẽ hủy phiên đăng ký. |
+| **US-002** | **As a** khách hàng mới của ABC Bank,<br>**I want to** đọc và đồng ý với thỏa thuận bảo vệ dữ liệu cá nhân,<br>**So that** tôi có thể cung cấp sự đồng ý rõ ràng để ngân hàng xử lý dữ liệu sinh trắc học của tôi theo Nghị định 13. | **High** | - **AC 1**: Hệ thống hiển thị rõ ràng nội dung Chính sách bảo vệ dữ liệu cá nhân (PDPD).<br>- **AC 2**: Nút "Tiếp tục" chỉ được kích hoạt (enabled) sau khi khách hàng tích chọn vào ô "Đồng ý điều khoản...". Mặc định ô này không được tích trước.<br>- **AC 3**: Hệ thống ghi lại lịch sử chấp thuận (Timestamp, IP, Số điện thoại) vào CSDL. |
+| **US-003** | **As a** khách hàng mới của ABC Bank,<br>**I want to** chụp ảnh mặt trước và mặt sau CCCD để hệ thống tự điền thông tin,<br>**So that** tôi không phải nhập tay các thông tin cá nhân dài dòng. | **High** | - **AC 1**: Hệ thống kích hoạt camera và hiển thị khung định vị thẻ CCCD cùng hướng dẫn chụp.<br>- **AC 2**: Công nghệ OCR bóc tách chính xác các trường: Số định danh, Họ tên, Ngày sinh, Giới tính, Quê quán, Địa chỉ thường trú, Ngày cấp, Ngày hết hạn.<br>- **AC 3**: Điền tự động các thông tin bóc tách được vào biểu mẫu xác nhận.<br>- **AC 4**: Từ chối ảnh chụp lóa sáng, mất góc, mờ, chụp lại từ màn hình hoặc ảnh photocopy; hiển thị thông báo hướng dẫn chụp lại. |
+| **US-004** | **As a** khách hàng mới của ABC Bank,<br>**I want to** thực hiện quét khuôn mặt sinh trắc học bằng camera trước,<br>**So that** hệ thống xác thực tôi là người thật và trùng khớp với ảnh trên CCCD. | **High** | - **AC 1**: Hệ thống kích hoạt camera trước, hướng dẫn khách hàng đưa khuôn mặt vào vòng tròn định vị.<br>- **AC 2**: Thuật toán Liveness Check phát hiện và từ chối các hành vi giả mạo (sử dụng ảnh in, video phát lại, mặt nạ 3D).<br>- **AC 3**: Thuật toán Face Match so sánh ảnh selfie và ảnh CCCD. Nếu độ tương đồng >= 80%, duyệt chuyển bước.<br>- **AC 4**: Nếu độ tương đồng < 80% hoặc lỗi Liveness, cho phép thử lại tối đa 3 lần. Vượt quá 3 lần, khóa phiên và hướng dẫn khách hàng ra quầy. |
+| **US-005** | **As a** Nhân viên Quản trị rủi ro của ABC Bank,<br>**I want** hệ thống tự động quét thông tin khách hàng qua danh sách Blacklist/PEP,<br>**So that** chúng tôi ngăn chặn ngay lập tức các đối tượng gian lận hoặc rửa tiền mở tài khoản tự động. | **High** | - **AC 1**: Hệ thống tự động truy vấn thông tin khách hàng (Họ tên, Số định danh) với CSDL Blacklist và PEP của ngân hàng trước khi phê duyệt tài khoản.<br>- **AC 2**: Nếu phát hiện trùng khớp (Match), hệ thống ngay lập tức từ chối mở tài khoản, hiển thị thông báo lỗi chung và không cho phép khách hàng thực hiện lại luồng online. |
+| **US-006** | **As a** khách hàng mới của ABC Bank,<br>**I want** hệ thống đối chiếu thông tin CCCD của tôi với CSDL Dân cư Quốc gia,<br>**So that** thông tin định danh của tôi được xác thực với độ tin cậy tuyệt đối và không cần nhân viên ngân hàng kiểm tra lại. | **High** | - **AC 1**: Hệ thống kết nối API thời gian thực với CSDL Bộ Công an để kiểm tra chữ ký số/thông tin định danh.<br>- **AC 2**: Nếu kết quả trả về trùng khớp hoàn toàn, cho phép chuyển sang bước cấp tài khoản.<br>- **AC 3**: Nếu kết quả không trùng khớp hoặc API báo lỗi thẻ giả mạo, tự động từ chối mở tài khoản và ghi nhận log nghi vấn gian lận. |
+| **US-007** | **As a** khách hàng mới của ABC Bank,<br>**I want to** được cấp số tài khoản tự động ngay sau khi hoàn thành eKYC hợp lệ,<br>**So that** tôi có thể bắt đầu giao dịch chuyển/nhận tiền trên ứng dụng di động ngay lập tức. | **High** | - **AC 1**: Khi các bước xác thực (OCR, Liveness, Face Match, AML, CSDL Quốc gia) đều thành công, hệ thống tự động tạo mã CIF khách hàng trên Core Banking.<br>- **AC 2**: Core Banking tạo tài khoản thanh toán mới và tự động gán hạn mức giao dịch eKYC (không quá 100 triệu VND/tháng).<br>- **AC 3**: SMS Gateway gửi tin nhắn chào mừng kèm thông tin số tài khoản cho khách hàng.<br>- **AC 4**: Ứng dụng hiển thị màn hình mở tài khoản thành công. |
+| **US-008** | **As a** Nhân viên Tuân thủ (Compliance Auditor) của ngân hàng,<br>**I want** hệ thống lưu trữ toàn bộ lịch sử phiên eKYC (ảnh chụp CCCD, ảnh selfie, điểm số đối khớp, log check Blacklist),<br>**So that** tôi có thể tiến hành hậu kiểm (Post-audit) và báo cáo thanh tra Ngân hàng Nhà nước khi cần thiết. | **High** | - **AC 1**: Hệ thống ghi lại toàn bộ nhật ký phiên eKYC của từng khách hàng vào kho lưu trữ bảo mật (WORM).<br>- **AC 2**: Dữ liệu lưu trữ phải được mã hóa và không cho phép bất kỳ ai (kể cả quản trị viên hệ thống) sửa đổi hoặc xóa.<br>- **AC 3**: Dữ liệu lưu trữ được duy trì tối thiểu 5 năm kể từ ngày khách hàng đóng tài khoản. |
+
+---
+
+## 9. Use Cases
+
+Bản đặc tả chi tiết 05 Use Cases cốt lõi tạo thành giải pháp mở tài khoản eKYC:
+
+### UC-001: Đăng ký & Xác thực thông tin ban đầu
+| Thành phần Use Case | Chi tiết mô tả nghiệp vụ |
+|:---|:---|
+| **UC ID** | **UC-001** |
+| **Tên Use Case** | Đăng ký & Xác thực thông tin ban đầu |
+| **Primary Actor** | Khách hàng cá nhân |
+| **Điều kiện tiên quyết (Preconditions)** | Khách hàng đã tải ứng dụng Mobile Banking của ABC Bank và thiết bị di động có kết nối Internet. |
+| **Luồng chính (Main Flow)** | 1. Khách hàng chọn chức năng "Mở tài khoản trực tuyến (eKYC)" trên ứng dụng.<br>2. Hệ thống hiển thị Màn hình thỏa thuận bảo vệ dữ liệu cá nhân (PDPD - Nghị định 13).<br>3. Khách hàng tích chọn "Đồng ý" và nhấn "Tiếp tục".<br>4. Hệ thống yêu cầu nhập Số điện thoại.<br>5. Khách hàng nhập số điện thoại và gửi đi.<br>6. Hệ thống kiểm tra số điện thoại trên Core Banking và gửi mã SMS OTP 6 số về thiết bị khách hàng.<br>7. Khách hàng nhập mã OTP vào ứng dụng.<br>8. Hệ thống xác thực mã OTP khớp và khởi tạo phiên giao dịch (Session ID) thành công. |
+| **Luồng rẽ nhánh (Alternative Flow)** | - **3a. Khách hàng không đồng ý điều khoản**: Quy trình kết thúc ngay lập tức.<br>- **6a. Số điện thoại đã tồn tại trên hệ thống**: Hệ thống báo lỗi *"Số điện thoại đã được đăng ký, vui lòng đăng nhập"* và dừng quy trình.<br>- **7a. Khách hàng nhập sai OTP hoặc OTP hết hạn**: Hệ thống hiển thị lỗi và cho phép nhập lại (tối đa 3 lần) hoặc nhấn "Gửi lại OTP" sau 60 giây. Nếu sai quá 3 lần, hủy phiên giao dịch. |
+| **Điều kiện sau hoàn thành (Postconditions)** | Xác thực số điện thoại thành công, phiên giao dịch được thiết lập an toàn. |
+
+---
+
+### UC-002: Xác thực Giấy tờ tùy thân (CCCD)
+| Thành phần Use Case | Chi tiết mô tả nghiệp vụ |
+|:---|:---|
+| **UC ID** | **UC-002** |
+| **Tên Use Case** | Xác thực Giấy tờ tùy thân (CCCD) |
+| **Primary Actor** | Khách hàng cá nhân |
+| **Điều kiện tiên quyết (Preconditions)** | UC-001 hoàn thành thành công. |
+| **Luồng chính (Main Flow)** | 1. Hệ thống hướng dẫn chụp ảnh mặt trước CCCD.<br>2. Khách hàng chụp ảnh mặt trước CCCD.<br>3. Hệ thống (OCR Engine) quét kiểm tra chất lượng ảnh, nhận diện tính hợp lệ của giấy tờ và bóc tách dữ liệu mặt trước.<br>4. Hệ thống hướng dẫn chụp ảnh mặt sau CCCD.<br>5. Khách hàng chụp ảnh mặt sau CCCD.<br>6. Hệ thống quét kiểm tra chất lượng ảnh mặt sau, bóc tách dữ liệu (Ngày cấp, Nơi cấp) và đối chiếu tính logic giữa 2 mặt.<br>7. Hệ thống tự động điền thông tin và hiển thị biểu mẫu xác nhận cho khách hàng xem lại. |
+| **Luồng rẽ nhánh (Alternative Flow)** | - **3a/6a. Ảnh lỗi (Mờ, lóa sáng, mất góc, nghi vấn ảnh copy/màn hình)**: Hệ thống thông báo lỗi chi tiết (Ví dụ: *"Ảnh bị lóa sáng ở góc trái, vui lòng chụp lại"*) và cho phép chụp lại tối đa 3 lần. Nếu vẫn lỗi, chuyển hướng sang hướng dẫn khách hàng ra quầy.<br>- **6b. Thẻ CCCD hết hạn**: Hệ thống đối chiếu ngày hết hạn trên thẻ với ngày hiện tại. Nếu thẻ đã hết hạn, hệ thống báo lỗi *"Giấy tờ tùy thân đã hết hạn sử dụng"* và từ chối giao dịch. |
+| **Điều kiện sau hoàn thành (Postconditions)** | Thông tin cá nhân của khách hàng được trích xuất thành công và lưu trữ tạm thời trong phiên giao dịch. |
+
+---
+
+### UC-003: Xác thực Sinh trắc học & Liveness Check
+| Thành phần Use Case | Chi tiết mô tả nghiệp vụ |
+|:---|:---|
+| **UC ID** | **UC-003** |
+| **Tên Use Case** | Xác thực Sinh trắc học & Liveness Check |
+| **Primary Actor** | Khách hàng cá nhân |
+| **Điều kiện tiên quyết (Preconditions)** | UC-002 hoàn thành thành công. |
+| **Luồng chính (Main Flow)** | 1. Hệ thống hiển thị hướng dẫn quét khuôn mặt (đảm bảo đủ ánh sáng, không đeo kính râm, không đội mũ).<br>2. Khách hàng quét khuôn mặt trước camera theo chuyển động động (chớp mắt, quay đầu) hoặc quét tĩnh tùy thuộc vào Liveness engine.<br>3. Hệ thống Liveness xác nhận thực thể sống đạt yêu cầu (Liveness Passed).<br>4. Hệ thống Face Match thực hiện so sánh đối khớp ảnh quét khuôn mặt với ảnh chân dung trên CCCD.<br>5. Hệ thống ghi nhận điểm số trùng khớp đạt yêu cầu (Face Match Score >= 80%). |
+| **Luồng rẽ nhánh (Alternative Flow)** | - **3a. Phát hiện giả mạo khuôn mặt (Photo/Video spoofing, Deepfake)**: Hệ thống từ chối giao dịch lập tức, khóa phiên đăng ký và ghi nhận log cảnh báo bảo mật.<br>- **4a. Điểm số trùng khớp Face Match < 80%**: Hệ thống thông báo xác thực khuôn mặt không thành công và cho phép quét lại tối đa 3 lần. Nếu lần thứ 3 vẫn thất bại, hệ thống từ chối phê duyệt tự động và hướng dẫn khách hàng ra quầy giao dịch. |
+| **Điều kiện sau hoàn thành (Postconditions)** | Xác thực sinh thực học khuôn mặt thành công. |
+
+---
+
+### UC-004: Kiểm soát Rủi ro & Đối soát ngoại vi
+| Thành phần Use Case | Chi tiết mô tả nghiệp vụ |
+|:---|:---|
+| **UC ID** | **UC-004** |
+| **Tên Use Case** | Kiểm soát Rủi ro & Đối soát ngoại vi |
+| **Primary Actor** | Hệ thống Đánh giá Rủi ro & AML |
+| **Điều kiện tiên quyết (Preconditions)** | UC-003 hoàn thành thành công. |
+| **Luồng chính (Main Flow)** | 1. Hệ thống thu thập thông tin phần cứng thiết bị (Device Fingerprint) để chấm điểm gian lận thiết bị.<br>2. Hệ thống tự động đối chiếu thông tin khách hàng (Họ tên, Số định danh) với CSDL Blacklist, danh sách cấm vận, danh sách PEP.<br>3. Hệ thống gửi yêu cầu xác thực thông tin thẻ CCCD sang CSDL Dân cư Quốc gia (Bộ Công An) qua kết nối API.<br>4. Hệ thống nhận kết quả xác thực hợp lệ (thông tin khớp 100%, thẻ thật) từ CSDL Quốc gia và không phát hiện rủi ro gian lận. |
+| **Luồng rẽ nhánh (Alternative Flow)** | - **2a. Trùng Blacklist hoặc PEP**: Hệ thống tự động chuyển hồ sơ sang trạng thái Từ chối (Rejected), ghi nhận log cảnh báo AML và hiển thị thông báo từ chối cho khách hàng.<br>- **3a. Kết quả đối chiếu Bộ Công An báo sai lệch/thẻ giả mạo**: Hệ thống từ chối phê duyệt tự động, ghi log nghi vấn gian lận danh tính.<br>- **1a. Thiết bị bị gắn cờ gian lận (Device Fraud)**: Hệ thống từ chối mở tài khoản trên thiết bị này. |
+| **Điều kiện sau hoàn thành (Postconditions)** | Hồ sơ khách hàng được xác minh an toàn, đủ điều kiện để tạo tài khoản tự động. |
+
+---
+
+### UC-005: Khởi tạo CIF & Cấp tài khoản tự động (STP)
+| Thành phần Use Case | Chi tiết mô tả nghiệp vụ |
+|:---|:---|
+| **UC ID** | **UC-005** |
+| **Tên Use Case** | Khởi tạo CIF & Cấp tài khoản tự động (Straight-Through Processing) |
+| **Primary Actor** | Hệ thống Core Banking (CBS) |
+| **Điều kiện tiên quyết (Preconditions)** | UC-004 hoàn thành thành công. |
+| **Luồng chính (Main Flow)** | 1. Hệ thống gửi yêu cầu tạo hồ sơ khách hàng mới (CIF) sang Core Banking.<br>2. Core Banking khởi tạo CIF thành công.<br>3. Core Banking tạo số tài khoản thanh toán mới và tự động cấu hình hạn mức giao dịch eKYC (không quá 100M VND/tháng).<br>4. Hệ thống gửi tin nhắn SMS/Email thông báo số tài khoản và thông tin chào mừng cho khách hàng.<br>5. Ứng dụng di động hiển thị màn hình chúc mừng khách hàng mở tài khoản thành công.<br>6. Hệ thống tự động lưu toàn bộ tài liệu hình ảnh, video, dữ liệu kiểm toán (Audit Trail) của phiên vào kho lưu trữ bảo mật của ngân hàng. |
+| **Luồng rẽ nhánh (Alternative Flow)** | - **1a/2a. Core Banking lỗi kết nối thời gian thực**: Hệ thống tạm lưu hồ sơ vào hàng đợi chờ tự động xử lý lại (Retry Queue), đồng thời hiển thị thông báo trên ứng dụng: *"ABC Bank đang khởi tạo tài khoản cho Quý khách. Kết quả sẽ được gửi qua SMS/Email trong vòng 5 phút. Xin cảm ơn!"* |
+| **Điều kiện sau hoàn thành (Postconditions)** | CIF và tài khoản thanh toán của khách hàng được tạo thành công trên hệ thống lõi. Lịch sử giao dịch eKYC được lưu trữ toàn vẹn phục vụ hậu kiểm. |
